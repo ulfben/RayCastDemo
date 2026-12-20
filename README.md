@@ -1,5 +1,28 @@
 # RayCastDemo
-A port of the ray casting chapter (chap 6) of Game Programming Gurus (1994), by André LaMothe. 
+A port of the ray casting chapter (chap 6) of *Tricks of the Game-Programming Gurus* (1994), by André LaMothe et al.: first to modern C++ and SDL2, then onto the 8-bit [Arduboy](https://arduboy.com/).
+
+![The raycaster running on an Arduboy](media/arduboy-raycaster.gif)
+
+The 1994 code was written for DOS. I made it compile, then refactored it one revision at a time, logging each step below, until the renderer was small and clear enough to run on a 128×64 pixel monochrome handheld with 2.5 KB of RAM and no FPU.
+
+| Folder | What it is |
+| --- | --- |
+| [`RayCastDemo/`](RayCastDemo/) | The SDL2 port for Windows and Visual Studio, with a 2D minimap and a lookup-table generator. |
+| [`arduboy/`](arduboy/) | The same renderer on the Arduboy, with the lookup tables stored in flash. |
+
+## Building
+
+**Windows:** open `RayCastDemo.sln` in Visual Studio and run. SDL2 is included in the repository. The project targets the VS 2019 toolset (v142); newer versions of Visual Studio offer to retarget it when you open it. Move with WASD, the arrow keys or the numpad. Click the minimap to teleport.
+
+**Arduboy:** open `arduboy/arduboy.ino` in the Arduino IDE with the [Arduboy2](https://github.com/MLXXXp/Arduboy2) library installed, select *Arduino Leonardo* and upload. Or use the command line:
+
+```
+arduino-cli compile --fqbn arduino:avr:leonardo arduboy
+```
+
+The sketch uses 26.6 KB of the 28 KB of program flash, mostly for the lookup tables, and 1.2 KB of RAM. Steer with the D-pad.
+
+## The port, revision by revision
 
 ### Revision 0: 
 - initalize SDL2 (window, renderer and inputs)
@@ -115,13 +138,25 @@ Bugs:
 - converted LevelData to a bitmap representation (save 220 Byte of RAM, at the price of (potentially) slower look-up)
 - ... more t/c. 
 
+### Revision 7: the Arduboy port
+- narrowed the drawing API to `drawVerticalLine(x, y, height)`. It's all the ray caster actually needs, and it maps straight onto the Arduboy's `drawFastVLine`.
+  - so the Graphics-facade became a 20-line struct per platform: clear, present, set color, draw a vertical line.
+- added a printer that writes every lookup table out as C++ source. The Arduboy can't fit the tables in RAM, so they're generated on the PC and pasted into `arduboy/LUT.h`, stored in flash (`PROGMEM`) and read with `pgm_read_float`.
+- removed the +1 padding from all lookup tables, which simplified every loop condition (`< ANGLE_360` instead of `<=`).
+  - fixed the Arduboy render bug this caused (the table printer cut the output short by one index).
+- added error checking to the LevelData and statistics for the lookup tables (looking for ways to shrink the data types and precision).
+- added `isFacingLeft`, `isFacingRight`, `isFacingUp` and `isFacingDown` to clarify the ray caster.
+- the Arduboy version shares the structure of the PC version (Config, LevelData, RayCaster, ViewPoint, Utils), trimmed down to what the device needs. Input stayed platform-specific: `ViewPoint::update` reads the Arduboy buttons directly.
+
 ### TODO:
 - convert globals to arguments where possible, to make dependencies explicit
-- prepare for port to Arduboy 
-  - provide a Graphics-facade for the RayCaster to use for rendering - based on SDL2 or Arduboy2 or whatever else one might want to run on.
-  - provide another facade for the input management
   
 ### Bugs: 
 - KeyMap can no longer be constexpr constructed for some reason?
 - Some combinations of viewport width & FOV will result in 1 pixel gaps being rendered when facing up (90), down (270) or right (360).
   - need to figure out what the relationship between these values are.
+
+## Credits and license
+The ray casting code comes from chapter 6 of *Tricks of the Game-Programming Gurus* (Sams, 1994), by André LaMothe et al. The port, refactoring and Arduboy version are mine and released under the [MIT license](LICENSE); the original code remains its authors'.
+
+The Arduboy version was first published separately as [ArduboyRayCaster](https://github.com/ulfben/ArduboyRayCaster). Its history is merged into this repository under `arduboy/`.
