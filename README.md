@@ -111,6 +111,25 @@ Bugs:
 - added mouse interaction (teleport player by clicking on the map). Mainly done to help me understand the coordinate system.
 - begin digging out currently implicit values and give them names: resolution, FOV, ray count, map scale etc
 
+### Interlude: the magic constant `0xFFC0`
+![The SDL2 port at revision 4: the minimap with the ray fan, and the 3D view](media/pc-revision-4.png)
+
+LaMothe's optimised version finds the first cell boundary a ray can cross with `y & 0xFFC0` instead of `CELL_HEIGHT * (y / CELL_HEIGHT)`. [My commit message](https://github.com/ulfben/RayCastDemo/commit/c8fbdfe) from that day ends with *"I have no idea why that value works"*. The book's explanation is "x % 64 == x AND 63", but that only holds when N is a power of two, and it never says so.
+
+<details>
+<summary>Why it works</summary>
+
+`CELL_HEIGHT * (y / CELL_HEIGHT)` rounds `y` down to a multiple of 64, because integer division throws away the remainder. `0xFFC0` is 65536 − 64: every bit is 1 except the lowest six, which hold the remainder of a division by 64. AND-ing with it clears exactly those bits:
+
+```
+0000 0000 1110 0000   y        = 224
+1111 1111 1100 0000   0xFFC0
+0000 0000 1100 0000   y_bound  = 192
+```
+
+Same result, no division or multiplication. Any power of two at least as large as the world (1024 units), minus 64, works. 512 doesn't, because it would also clear the bit for 512. The code now derives `MAGIC_CONSTANT` from the world and cell sizes, and uses `static_assert` to check that both are powers of two.
+</details>
+
 ### Revision 5: 
 - activated hardware rendering and vsync with SDL2
 - made 2D map rendering a compile-time setting
